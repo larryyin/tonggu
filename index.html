@@ -78,9 +78,7 @@ a{color:var(--accent-ink)}
 .empty{padding:36px 10px;text-align:center;color:var(--sub);font-size:14px}
 
 /* ---------- reader ---------- */
-.reader-head{display:flex;align-items:center;gap:8px;padding:12px 0 0}
-.back-btn{border:none;background:none;font-size:14.5px;color:var(--sub);padding:6px 4px;min-height:44px}
-.reader-title{font-family:var(--serif);font-size:23px;font-weight:700;margin:8px 0 2px;line-height:1.35}
+.reader-title{font-family:var(--serif);font-size:23px;font-weight:700;margin:20px 0 2px;line-height:1.35}
 .reader-meta{color:var(--faint);font-size:13px;margin-bottom:6px}
 .tools-sticky{position:sticky;top:64px;z-index:25;background:var(--bg);border-bottom:1px solid var(--line)}
 .tools-sticky.pinned{position:fixed;z-index:25}
@@ -216,7 +214,7 @@ a{color:var(--accent-ink)}
   <!-- ============ 古籍库（按分级排列全部篇目） ============ -->
   <section class="view active" id="view-library">
     <p class="lib-intro" id="lib-intro"></p>
-    <p class="scope-line">本库是 80 篇精读起点，逐步覆盖经史子集；所收为节选与选章，并非全书通读。</p>
+    <p class="scope-line">取经典八十篇，自易而难，自浅而深。读以识字，习以明义，积久而通其文。</p>
     <div class="search-box">
       <input type="search" id="lib-search" placeholder="搜索篇名、书名，或知识点" aria-label="搜索古籍与知识点" />
     </div>
@@ -234,7 +232,7 @@ a{color:var(--accent-ink)}
           <input type="text" id="new-user-name" placeholder="新读者的名字" maxlength="12" aria-label="新读者的名字" />
           <button class="txt-btn" id="btn-add-user" type="button">添加并切换</button>
         </div>
-        <p class="small muted" style="margin:8px 0 0">每位读者的已学与书签彼此独立，互不影响。</p>
+        <p class="small muted" style="margin:8px 0 0">每位读者的已读通与书签彼此独立，互不影响。</p>
       </div>
       <div class="foot-data">
         <button class="txt-btn" id="btn-export" type="button">导出进度文件</button>
@@ -249,9 +247,6 @@ a{color:var(--accent-ink)}
 
   <!-- ============ 阅读 ============ -->
   <section class="view" id="view-reader">
-    <div class="reader-head">
-      <button class="back-btn" id="btn-back" type="button">‹ 返回</button>
-    </div>
     <h1 class="reader-title" id="reader-title"></h1>
     <div class="reader-meta" id="reader-meta"></div>
     <p class="reader-intro" id="reader-intro"></p>
@@ -288,7 +283,7 @@ a{color:var(--accent-ink)}
       <p class="trans-text" id="trans-text"></p>
     </div>
     <p class="read-hint" id="read-hint"></p>
-    <div class="learned-row"><button class="learned-btn" id="btn-learned" type="button">标为已学</button></div>
+    <div class="learned-row"><button class="learned-btn" id="btn-learned" type="button">标为已读通</button></div>
     <p class="small muted" id="learned-msg" style="text-align:center;margin:4px 0 0"></p>
     <div id="pk-box"></div>
     <div class="prev-next">
@@ -2037,7 +2032,7 @@ function stageLv(k){return STAGE_LV[k]||k;}
 
 /* ================= 读者与状态 =================
    记录保存在本次使用中；导出进度文件即可带走，导入后恢复。
-   每位读者一份独立记录：已学、书签、看过的知识点互不影响。 */
+   每位读者一份独立记录：已读通、书签、看过的知识点互不影响。 */
 function blankUser(name){
  return {name:name, readDone:{}, bookmarks:{}, seen:{}, hintsUsed:0, history:[], lastId:null};
 }
@@ -2156,15 +2151,15 @@ function show(view,keep){
 }
 
 /* ================= 古籍库 ================= */
-var FILTERS=["全部","A","B","C","D","E","已学","书签"];
+var FILTERS=["全部","A","B","C","D","E","已读通","书签"];
 function learnedCount(u){return Object.keys(u.readDone).length;}
 function passageRow(p,showStage){
- var d=D(),inv=involvedPoints(p).length;
+ var d=D();
  return '<button class="p-row" type="button" data-open="'+p.id+'">'+
   '<span class="p-main"><span class="p-title">《'+esc(p.book)+'》'+esc(p.title)+'</span>'+
-  '<span class="p-meta">'+(showStage?stageLv(p.stage)+' · ':"")+esc(p.chapter)+' · '+esc(p.genre)+' · 约 '+p.minutes+' 分钟 · 知识点 '+inv+' 个</span></span>'+
+  '<span class="p-meta">'+(showStage?stageLv(p.stage)+' · ':"")+esc(p.chapter)+' · '+esc(p.genre)+'</span></span>'+
   (d.bookmarks[p.id]?'<span class="p-bmk">★</span>':"")+
-  (d.readDone[p.id]?'<span class="p-done">已学</span>':"")+
+  (d.readDone[p.id]?'<span class="p-done">已读通</span>':"")+
  '</button>';
 }
 function renderLibrary(){
@@ -2176,7 +2171,7 @@ function renderLibrary(){
   fr.appendChild(b);
  });
  var d=D();
- $("lib-intro").innerHTML='全库 <b>'+PASSAGES.length+'</b> 篇 · 按一至五级排列 · 当前读者已学 <b>'+learnedCount(d)+'</b> 篇';
+ $("lib-intro").innerHTML='全库 <b>'+PASSAGES.length+'</b> 篇 · 一至五级 · 已读通 <b>'+learnedCount(d)+'</b> 篇';
  var q=($("lib-search").value||"").trim();
  var qS=(S.script==="trad"&&q)?toSimp(q):q;
  var ll=$("lib-list");ll.innerHTML="";
@@ -2192,16 +2187,16 @@ function renderLibrary(){
    ll.innerHTML+='<div class="kb-head">篇目 · '+ps.length+' 篇</div>'+ps.map(function(p){return passageRow(p,true);}).join("");
   }
   if(!hits.length&&!ps.length)ll.innerHTML='<div class="empty">没有找到与「'+esc(q)+'」相关的内容。</div>';
- }else if(S.libFilter==="已学"||S.libFilter==="书签"){
-  var key=(S.libFilter==="已学")?"readDone":"bookmarks";
+ }else if(S.libFilter==="已读通"||S.libFilter==="书签"){
+  var key=(S.libFilter==="已读通")?"readDone":"bookmarks";
   var list=PASSAGES.filter(function(p){return d[key][p.id];});
-  ll.innerHTML=list.length?list.map(function(p){return passageRow(p,true);}).join(""):'<div class="empty">'+(S.libFilter==="已学"?"还没有标为已学的篇目。读完一篇，在篇末点「标为已学」即可。":"还没有书签。在阅读页点「书签」即可收藏一篇。")+'</div>';
+  ll.innerHTML=list.length?list.map(function(p){return passageRow(p,true);}).join(""):'<div class="empty">'+(S.libFilter==="已读通"?"还没有标为已读通的篇目。读完一篇，在篇末点「标为已读通」即可。":"还没有书签。在阅读页点「书签」即可收藏一篇。")+'</div>';
  }else{
   STAGES.forEach(function(st){
    if(S.libFilter!=="全部"&&S.libFilter!==st.k)return;
    var ps=PASSAGES.filter(function(p){return p.stage===st.k;});
    var done=ps.filter(function(p){return d.readDone[p.id];}).length;
-   ll.innerHTML+='<div class="stage-head"><span class="stage-k">'+stageLv(st.k)+'</span><span><span class="stage-name">'+esc(st.name)+'</span><span class="stage-desc" style="display:block">'+esc(st.desc)+'</span></span><span class="stage-prog">已学 <b>'+done+'</b> / '+ps.length+'</span></div>'+
+   ll.innerHTML+='<div class="stage-head"><span class="stage-k">'+stageLv(st.k)+'</span><span><span class="stage-name">'+esc(st.name)+'</span><span class="stage-desc" style="display:block">'+esc(st.desc)+'</span></span><span class="stage-prog">已读通 <b>'+done+'</b> / '+ps.length+'</span></div>'+
     ps.map(function(p){return passageRow(p,false);}).join("");
   });
  }
@@ -2326,15 +2321,14 @@ function syncLearnedBtn(){
  if(!cur)return;
  var on=!!D().readDone[cur.id];
  var b=$("btn-learned");b.classList.toggle("on",on);
- b.textContent=on?"已学 ✓":"标为已学";
- $("learned-msg").textContent=on?"已记为已学。":"";
+ b.textContent=on?"已读通 ✓":"标为已读通";
+ $("learned-msg").textContent=on?"已记为已读通。":"";
 }
 $("btn-learned").addEventListener("click",function(){
  if(!cur)return;var d=D();
  if(d.readDone[cur.id])delete d.readDone[cur.id];else d.readDone[cur.id]=1;
  syncLearnedBtn();
 });
-$("btn-back").addEventListener("click",goBack);
 $("btn-back2").addEventListener("click",goBack);
 $("btn-bookmark").addEventListener("click",function(){
  if(!cur)return;var d=D();
@@ -2354,7 +2348,7 @@ function renderToc(){
  var same=PASSAGES.filter(function(x){return x.book===cur.book;});
  if(same.length<2)same=same.concat(PASSAGES.filter(function(x){return x.book!==cur.book&&x.stage===cur.stage;})).slice(0,8);
  $("toc-box").innerHTML='<div class="toc-list">'+same.map(function(x){
-  return '<button type="button" data-toc="'+x.id+'" class="'+(x.id===cur.id?"cur":"")+'">《'+esc(x.book)+'》'+esc(x.title)+' <span class="tm">'+esc(x.chapter)+(D().readDone[x.id]?" · 已学":"")+'</span></button>';
+  return '<button type="button" data-toc="'+x.id+'" class="'+(x.id===cur.id?"cur":"")+'">《'+esc(x.book)+'》'+esc(x.title)+' <span class="tm">'+esc(x.chapter)+(D().readDone[x.id]?" · 已读通":"")+'</span></button>';
  }).join("")+'</div>';
  $("toc-box").querySelectorAll("[data-toc]").forEach(function(b){b.addEventListener("click",function(){openPassage(b.dataset.toc);});});
 }
@@ -2452,7 +2446,7 @@ function renderUserFooter(){
  U.users.forEach(function(u,i){
   html+='<div class="user-row"><span class="un">'+esc(u.name)+'</span>'+
    (i===U.cur?'<span class="uc">当前</span>':"")+
-   '<span class="um">已学 '+learnedCount(u)+' 篇</span>'+
+   '<span class="um">已读通 '+learnedCount(u)+' 篇</span>'+
    (i!==U.cur?'<button class="txt-btn" type="button" data-uswitch="'+i+'">切换</button>':"")+
    (U.users.length>1?'<button class="txt-btn" type="button" data-udel="'+i+'">删除</button>':"")+
   '</div>';
@@ -2498,7 +2492,7 @@ $("btn-export").addEventListener("click",function(){
  var data={app:"通古",version:2,exported:new Date().toISOString(),users:U.users,cur:U.cur};
  var blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
  var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="tonggu-progress.json";a.click();URL.revokeObjectURL(a.href);
- $("data-msg").textContent="进度文件已下载，包含全部读者的已学与书签；下次打开本页时导入即可恢复。";
+ $("data-msg").textContent="进度文件已下载，包含全部读者的已读通与书签；下次打开本页时导入即可恢复。";
 });
 $("import-file").addEventListener("change",function(e){
  var f=e.target.files[0];if(!f)return;
