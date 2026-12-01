@@ -96,10 +96,6 @@ a{color:var(--accent-ink)}
 .tool-group button{border:none;background:none;padding:6px 10px;font-size:13px;color:var(--sub);min-height:40px;border-bottom:2px solid transparent}
 .tool-group button.sel{color:var(--ink);font-weight:700;border-bottom-color:var(--accent)}
 .paper{padding:26px 22px 32px;margin-top:14px;border:1px solid var(--line);background:var(--card)}
-.paper.theme-warm{background:#FFFDF4}
-.paper.theme-white{background:#FFFFFF}
-.paper.theme-dark{background:#232019;color:#EDE7DA;border-color:#3A362E}
-@media (prefers-color-scheme: dark){.paper.theme-warm{background:#26231B}.paper.theme-white{background:#211E16}}
 .paper .orig{font-family:var(--serif);font-size:22px;line-height:1.95;letter-spacing:.01em}
 .paper .orig p{margin:0 0 1.1em;text-indent:2em}
 .paper .orig p:last-child{margin-bottom:0}
@@ -234,7 +230,7 @@ a{color:var(--accent-ink)}
           <input type="text" id="new-user-name" placeholder="新读者的名字" maxlength="12" aria-label="新读者的名字" />
           <button class="txt-btn" id="btn-add-user" type="button">添加并切换</button>
         </div>
-        <p class="small muted" style="margin:8px 0 0">每位读者的已读通与书签彼此独立，互不影响。</p>
+        <p class="small muted" style="margin:8px 0 0">每位读者的已读通与书签彼此独立，互不影响。进度会自动保存在本机浏览器中，刷新或重新打开不会丢失；换设备时请用下面的导出／导入。</p>
       </div>
       <div class="foot-data">
         <button class="txt-btn" id="btn-export" type="button">导出进度文件</button>
@@ -270,17 +266,14 @@ a{color:var(--accent-ink)}
       <div class="dp-item"><span class="dp-cap">字号</span>
         <span class="tool-group"><button type="button" data-fs="-1">A−</button><button type="button" data-fs="0">默认</button><button type="button" data-fs="1">A＋</button></span>
       </div>
-      <div class="dp-item"><span class="dp-cap">纸面</span>
-        <span class="tool-group"><button type="button" data-theme="warm">米白</button><button type="button" data-theme="white">纯白</button><button type="button" data-theme="dark">深色</button></span>
-      </div>
       <div class="dp-item"><span class="dp-cap">文字</span>
         <span class="tool-group"><button type="button" data-script-set="simp">简体</button><button type="button" data-script-set="trad">繁体</button></span>
       </div>
     </div>
     <div id="toc-box" style="display:none"></div>
     </div>
-    <div class="paper theme-warm" id="paper"><div class="orig" id="orig"></div></div>
-    <div class="paper trans-paper theme-warm" id="trans-box" style="display:none">
+    <div class="paper" id="paper"><div class="orig" id="orig"></div></div>
+    <div class="paper trans-paper" id="trans-box" style="display:none">
       <div class="trans-cap">参考译文</div>
       <p class="trans-text" id="trans-text"></p>
     </div>
@@ -2033,14 +2026,39 @@ var STAGE_LV={A:"一级",B:"二级",C:"三级",D:"四级",E:"五级"};
 function stageLv(k){return STAGE_LV[k]||k;}
 
 /* ================= 读者与状态 =================
-   记录保存在本次使用中；导出进度文件即可带走，导入后恢复。
+   记录自动保存在本机浏览器的 localStorage 中：每次变更即写入，
+   打开页面时自动恢复，并默认停在最近使用的读者上，刷新不会丢失。
+   导出进度文件是跨设备／备份用的副本，导入后同样会写入本机保存。
    每位读者一份独立记录：已读通、书签、看过的知识点互不影响。 */
 function blankUser(name){
  return {name:name, readDone:{}, bookmarks:{}, seen:{}, hintsUsed:0, history:[], lastId:null};
 }
 var U={users:[blankUser("默认读者")],cur:0};
 function D(){return U.users[U.cur];}
-var S={script:"trad", fs:22, theme:"warm", pure:false, trans:false, libFilter:"全部"};
+var S={script:"trad", fs:22, pure:false, trans:false, libFilter:"全部"};
+var LS_KEY="tonggu-progress-v2";
+function persist(){
+ try{
+  window.localStorage.setItem(LS_KEY,JSON.stringify({app:"通古",version:2,saved:new Date().toISOString(),users:U.users,cur:U.cur,settings:{script:S.script,fs:S.fs}}));
+ }catch(e){/* 浏览器禁用存储时不阻断阅读，导出文件仍可带走进度 */}
+}
+function loadPersisted(){
+ try{
+  var raw=window.localStorage.getItem(LS_KEY);
+  if(!raw)return false;
+  var d=JSON.parse(raw);
+  if(!d||!Array.isArray(d.users)||!d.users.length)return false;
+  U.users=d.users.map(function(u,i){return sanitizeUser(u,"读者 "+(i+1));});
+  U.cur=Math.min(Math.max(d.cur||0,0),U.users.length-1);
+  if(d.settings){
+   if(d.settings.script==="trad"||d.settings.script==="simp")S.script=d.settings.script;
+   if(typeof d.settings.fs==="number")S.fs=Math.min(28,Math.max(18,d.settings.fs));
+  }
+  return true;
+ }catch(e){return false;}
+}
+window.addEventListener("beforeunload",function(){persist();});
+document.addEventListener("visibilitychange",function(){if(document.visibilityState==="hidden")persist();});
 
 function $(id){return document.getElementById(id);}
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;");}
@@ -2051,7 +2069,7 @@ function syncScriptUI(){
 }
 function setScript(v){
  if(v!=="trad"&&v!=="simp")return;
- S.script=v;
+ S.script=v;persist();
  document.documentElement.lang=(v==="trad"?"zh-Hant":"zh-CN");
  document.title=disp("通古 · 从阅读实践到自由阅读古籍");
  convertTree(document.body);
@@ -2264,7 +2282,7 @@ function goBack(){
  var e=navStack.pop();
  if(!e){show("library");return;}
  if(e.view==="reader"&&PMAP[e.id]){
-  cur=PMAP[e.id];var d=D();d.lastId=e.id;
+  cur=PMAP[e.id];var d=D();d.lastId=e.id;persist();
   show("reader",true);renderReader();restoreScroll(e.y);
  }else{
   show("library",true);restoreScroll(e.y);
@@ -2276,6 +2294,7 @@ function openPassage(id){
  cur=p;
  var d=D();d.lastId=id;
  if(d.history.indexOf(id)===-1)d.history.unshift(id);
+ persist();
  show("reader");renderReader();
 }
 function renderReader(){
@@ -2291,8 +2310,8 @@ function renderReader(){
  $("btn-bookmark").classList.toggle("on",!!d.bookmarks[p.id]);
  $("btn-pure").classList.toggle("on",S.pure);
  $("btn-trans").classList.toggle("on",S.trans);
- var paper=$("paper");paper.className="paper theme-"+S.theme+(S.pure?" pure":"");
- var tbox=$("trans-box");tbox.className="paper trans-paper theme-"+S.theme;
+ var paper=$("paper");paper.className="paper"+(S.pure?" pure":"");
+ var tbox=$("trans-box");tbox.className="paper trans-paper";
  tbox.style.display=S.trans?"block":"none";
  if(S.trans)$("trans-text").textContent=p.translation||"";
  var orig=$("orig");orig.style.fontSize=S.fs+"px";
@@ -2316,7 +2335,6 @@ function renderReader(){
  syncLearnedBtn();
  renderPassagePoints();
  renderToc();
- document.querySelectorAll("[data-theme]").forEach(function(b){b.classList.toggle("sel",b.dataset.theme===S.theme);});
  requestAnimationFrame(updateToolsPin);
 }
 function syncLearnedBtn(){
@@ -2329,6 +2347,7 @@ function syncLearnedBtn(){
 $("btn-learned").addEventListener("click",function(){
  if(!cur)return;var d=D();
  if(d.readDone[cur.id])delete d.readDone[cur.id];else d.readDone[cur.id]=1;
+ persist();
  syncLearnedBtn();
 });
 $("btn-back2").addEventListener("click",goBack);
@@ -2340,6 +2359,7 @@ $("btn-home").addEventListener("click",function(){
 $("btn-bookmark").addEventListener("click",function(){
  if(!cur)return;var d=D();
  if(d.bookmarks[cur.id])delete d.bookmarks[cur.id];else d.bookmarks[cur.id]=1;
+ persist();
  renderReader();
 });
 $("btn-pure").addEventListener("click",function(){S.pure=!S.pure;renderReader();});
@@ -2360,9 +2380,8 @@ function renderToc(){
  $("toc-box").querySelectorAll("[data-toc]").forEach(function(b){b.addEventListener("click",function(){openPassage(b.dataset.toc);});});
 }
 document.querySelectorAll("[data-fs]").forEach(function(b){b.addEventListener("click",function(){
- var dv=+b.dataset.fs;if(dv===0)S.fs=22;else S.fs=Math.min(28,Math.max(18,S.fs+dv*2));renderReader();
+ var dv=+b.dataset.fs;if(dv===0)S.fs=22;else S.fs=Math.min(28,Math.max(18,S.fs+dv*2));persist();renderReader();
 });});
-document.querySelectorAll("[data-theme]").forEach(function(b){b.addEventListener("click",function(){S.theme=b.dataset.theme;renderReader();});});
 $("btn-prev-p").addEventListener("click",function(){stepPassage(-1);});
 $("btn-next-p").addEventListener("click",function(){stepPassage(1);});
 function stepPassage(dv){var i=PASSAGES.indexOf(cur);var n=PASSAGES[(i+dv+PASSAGES.length)%PASSAGES.length];openPassage(n.id);}
@@ -2408,10 +2427,10 @@ function findToken(word){
 }
 function openToken(word,kid){
  var t=findToken(word);if(!t)return;
- D().hintsUsed++;
+ D().hintsUsed++;persist();
  var k=(kid&&KMAP[kid])?KMAP[kid]:null;
  if(!k){var pid=involvedPoints(cur).filter(function(id){return KMAP[id].head===word;})[0];k=pid?KMAP[pid]:null;}
- if(k)D().seen[k.id]=1;
+ if(k){D().seen[k.id]=1;persist();}
  openSheetHTML(
   '<div class="word-line"><span class="w">'+esc(disp(t.t))+'</span>'+(t.p?'<span class="pin">'+esc(t.p)+'</span>':"")+'<button class="close" type="button" data-close>关闭</button></div>'+
   '<div class="layer"><div class="lt">本句词义</div><p class="sense">'+esc(t.s)+'</p>'+(t.d?'<p class="small muted">'+esc(t.d)+'</p>':"")+'</div>'+
@@ -2422,7 +2441,7 @@ function openToken(word,kid){
 }
 function openKnowledge(id){
  var k=KMAP[id];if(!k)return;
- D().seen[id]=1;
+ D().seen[id]=1;persist();
  openSheetHTML(
   '<div class="word-line"><span class="w">'+esc(disp(k.head))+'</span><span class="pin">'+esc(k.pin)+'</span><button class="close" type="button" data-close>关闭</button></div>'+
   '<div class="layer"><div class="lt">义项 · '+esc(k.cat)+'</div><p class="sense">'+k.senses.map(function(s,i){return (i+1)+". "+esc(s);}).join("<br>")+'</p></div>'+
@@ -2460,14 +2479,14 @@ function renderUserFooter(){
  });
  $("user-list").innerHTML=html;
  $("user-list").querySelectorAll("[data-uswitch]").forEach(function(b){
-  b.addEventListener("click",function(){U.cur=+b.dataset.uswitch;renderUserFooter();renderLibrary();});
+  b.addEventListener("click",function(){U.cur=+b.dataset.uswitch;persist();renderUserFooter();renderLibrary();});
  });
  $("user-list").querySelectorAll("[data-udel]").forEach(function(b){
   b.addEventListener("click",function(){
    if(!b.dataset.arm){b.dataset.arm="1";b.textContent="再点一次确认删除";setTimeout(function(){delete b.dataset.arm;b.textContent="删除";},3000);return;}
    var i=+b.dataset.udel;U.users.splice(i,1);
    if(U.cur>=U.users.length)U.cur=U.users.length-1;else if(i<U.cur)U.cur--;
-   renderUserFooter();renderLibrary();
+   persist();renderUserFooter();renderLibrary();
   });
  });
 }
@@ -2481,7 +2500,7 @@ $("btn-add-user").addEventListener("click",function(){
  if(!name)name="读者 "+(U.users.length+1);
  U.users.push(blankUser(name));U.cur=U.users.length-1;
  $("new-user-name").value="";
- renderUserFooter();renderLibrary();
+ persist();renderUserFooter();renderLibrary();
 });
 
 /* ================= 进度导出 / 导入 / 清空 ================= */
@@ -2499,7 +2518,7 @@ $("btn-export").addEventListener("click",function(){
  var data={app:"通古",version:2,exported:new Date().toISOString(),users:U.users,cur:U.cur};
  var blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
  var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="tonggu-progress.json";a.click();URL.revokeObjectURL(a.href);
- $("data-msg").textContent="进度文件已下载，包含全部读者的已读通与书签；下次打开本页时导入即可恢复。";
+ $("data-msg").textContent="进度文件已下载，包含全部读者的已读通与书签。进度平时会自动保存在本机浏览器中；这份文件用于换设备或备份时导入恢复。";
 });
 $("import-file").addEventListener("change",function(e){
  var f=e.target.files[0];if(!f)return;
@@ -2518,7 +2537,7 @@ $("import-file").addEventListener("change",function(e){
     U.users.push(u);U.cur=U.users.length-1;
     $("data-msg").textContent="导入成功，已作为一位新读者载入并切换过去。";
    }
-   renderUserFooter();renderLibrary();
+   persist();renderUserFooter();renderLibrary();
   }catch(err){$("data-msg").textContent="这个文件不是通古的进度文件，导入失败。";}
   e.target.value="";
  };
@@ -2529,15 +2548,17 @@ $("btn-clear").addEventListener("click",function(){
  if(!b.dataset.arm){b.dataset.arm="1";b.textContent="再点一次确认清空";setTimeout(function(){delete b.dataset.arm;b.textContent="清空当前读者记录";},3000);return;}
  delete b.dataset.arm;b.textContent="清空当前读者记录";
  U.users[U.cur]=blankUser(D().name);
- renderUserFooter();renderLibrary();
+ persist();renderUserFooter();renderLibrary();
  $("data-msg").textContent="当前读者的记录已清空。";
 });
 
+/* 打开时先恢复本机保存的进度与设置，再渲染；无保存时用默认读者 */
+loadPersisted();
 renderLibrary();
 renderUserFooter();
 
-/* 简繁初始化：默认繁体，先整页转换一次，之后新渲染的文字由观察器同步转换 */
-document.documentElement.lang="zh-Hant";
+/* 简繁初始化：默认繁体（若保存的设置是简体则按保存的来），先整页转换一次，之后新渲染的文字由观察器同步转换 */
+document.documentElement.lang=(S.script==="trad"?"zh-Hant":"zh-CN");
 document.title=disp("通古 · 从阅读实践到自由阅读古籍");
 convertTree(document.body);
 syncScriptUI();
