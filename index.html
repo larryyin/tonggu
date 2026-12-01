@@ -83,6 +83,7 @@ a{color:var(--accent-ink)}
 .reader-title{font-family:var(--serif);font-size:23px;font-weight:700;margin:8px 0 2px;line-height:1.35}
 .reader-meta{color:var(--faint);font-size:13px;margin-bottom:6px}
 .tools-sticky{position:sticky;top:64px;z-index:25;background:var(--bg);border-bottom:1px solid var(--line)}
+.tools-sticky.pinned{position:fixed;z-index:25}
 #toc-box{max-height:46vh;overflow-y:auto}
 .reader-tools{display:flex;gap:2px;flex-wrap:wrap;margin:6px 0 2px}
 .rbtn{border:none;background:none;font-size:13.5px;color:var(--sub);padding:6px 10px;min-height:40px;border-bottom:2px solid transparent}
@@ -249,7 +250,7 @@ a{color:var(--accent-ink)}
   <!-- ============ 阅读 ============ -->
   <section class="view" id="view-reader">
     <div class="reader-head">
-      <button class="back-btn" id="btn-back" type="button">‹ 全部篇目</button>
+      <button class="back-btn" id="btn-back" type="button">‹ 返回</button>
     </div>
     <h1 class="reader-title" id="reader-title"></h1>
     <div class="reader-meta" id="reader-meta"></div>
@@ -258,8 +259,10 @@ a{color:var(--accent-ink)}
       <div class="bg-cap">背景</div>
       <p id="reader-bg"></p>
     </div>
+    <div id="tools-ph" style="height:0" aria-hidden="true"></div>
     <div class="tools-sticky" id="tools-sticky">
     <div class="reader-tools">
+      <button class="rbtn" id="btn-back2" type="button">‹ 返回</button>
       <button class="rbtn" id="btn-display" type="button" aria-expanded="false" aria-controls="display-panel">显示设置</button>
       <button class="rbtn" id="btn-trans" type="button">对照译文</button>
       <button class="rbtn" id="btn-pure" type="button">纯阅读</button>
@@ -2144,11 +2147,12 @@ function highlightKnowledge(kid){
 }
 
 /* ================= 导航 ================= */
-function show(view){
+function show(view,keep){
  $("view-library").classList.toggle("active",view==="library");
  $("view-reader").classList.toggle("active",view==="reader");
- window.scrollTo(0,0);
+ if(!keep)window.scrollTo(0,0);
  if(view==="library")renderLibrary();
+ if(view!=="reader")unpinTools();
 }
 
 /* ================= 古籍库 ================= */
@@ -2209,14 +2213,70 @@ $("lib-search").addEventListener("input",renderLibrary);
 /* ================= 阅读 ================= */
 var cur=null;
 /* 工具栏吸顶：贴在页眉正下方，滚动长文时常驻，对照译文等开关随时可按。
-   偏移量按页眉实际高度量取，窗口尺寸变化时同步。 */
+   CSS sticky 之外再加一层 JS 钉固：滚动时检测工具栏是否已被顶过页眉下沿，
+   若是则切换为 fixed 钉在页眉下方（占位元素撑住原位置，页面不跳动），
+   滚回顶部再还原。这样在 sticky 不生效的浏览器/网页视图里工具栏同样常驻。 */
 function syncToolsTop(){
  var tb=$("topbar"),ts=$("tools-sticky");
- if(tb&&ts)ts.style.top=tb.offsetHeight+"px";
+ if(tb&&ts&&!tsPinned)ts.style.top=tb.offsetHeight+"px";
 }
-window.addEventListener("resize",syncToolsTop);
+window.addEventListener("resize",function(){syncToolsTop();updateToolsPin();});
+window.addEventListener("scroll",function(){updateToolsPin();},{passive:true});
+var tsPinned=false;
+function pinTopPx(){
+ var tb=$("topbar");if(!tb)return 0;
+ return Math.max(0,Math.round(tb.getBoundingClientRect().bottom));
+}
+function updateToolsPin(){
+ var ts=$("tools-sticky"),ph=$("tools-ph");
+ if(!ts||!ph)return;
+ if(!$("view-reader").classList.contains("active")){if(tsPinned)unpinTools();return;}
+ var y=window.scrollY||0,tb=$("topbar"),tbH=tb?tb.offsetHeight:0;
+ var phDocTop=ph.getBoundingClientRect().top+y;
+ if(y+tbH>=phDocTop-1){
+  if(!tsPinned){
+   var r=ts.getBoundingClientRect();
+   ph.style.height=ts.offsetHeight+"px";
+   ts.classList.add("pinned");tsPinned=true;
+   ts.style.left=r.left+"px";ts.style.width=r.width+"px";
+  }else{
+   ph.style.height=ts.offsetHeight+"px";
+  }
+  ts.style.top=pinTopPx()+"px";
+ }else if(tsPinned){unpinTools();}
+}
+function unpinTools(){
+ var ts=$("tools-sticky"),ph=$("tools-ph");if(!ts)return;
+ ts.classList.remove("pinned");ts.style.left="";ts.style.width="";
+ if(ph)ph.style.height="0px";
+ tsPinned=false;syncToolsTop();
+}
+/* 导航栈：每次进入一篇都记下离开前的页面与滚动位置，
+   点「返回」回到上一个页面并停在离开时的位置。 */
+var navStack=[];
+function currentEntry(){
+ if($("view-reader").classList.contains("active")&&cur)return {view:"reader",id:cur.id,y:window.scrollY||0};
+ return {view:"library",y:window.scrollY||0};
+}
+function restoreScroll(y){
+ requestAnimationFrame(function(){requestAnimationFrame(function(){
+  window.scrollTo(0,y||0);updateToolsPin();
+ });});
+}
+function goBack(){
+ var e=navStack.pop();
+ if(!e){show("library");return;}
+ if(e.view==="reader"&&PMAP[e.id]){
+  cur=PMAP[e.id];var d=D();d.lastId=e.id;
+  show("reader",true);renderReader();restoreScroll(e.y);
+ }else{
+  show("library",true);restoreScroll(e.y);
+ }
+}
 function openPassage(id){
- cur=PMAP[id];if(!cur)return;
+ var p=PMAP[id];if(!p)return;
+ navStack.push(currentEntry());
+ cur=p;
  var d=D();d.lastId=id;
  if(d.history.indexOf(id)===-1)d.history.unshift(id);
  show("reader");renderReader();
@@ -2260,6 +2320,7 @@ function renderReader(){
  renderPassagePoints();
  renderToc();
  document.querySelectorAll("[data-theme]").forEach(function(b){b.classList.toggle("sel",b.dataset.theme===S.theme);});
+ requestAnimationFrame(updateToolsPin);
 }
 function syncLearnedBtn(){
  if(!cur)return;
@@ -2273,7 +2334,8 @@ $("btn-learned").addEventListener("click",function(){
  if(d.readDone[cur.id])delete d.readDone[cur.id];else d.readDone[cur.id]=1;
  syncLearnedBtn();
 });
-$("btn-back").addEventListener("click",function(){show("library");});
+$("btn-back").addEventListener("click",goBack);
+$("btn-back2").addEventListener("click",goBack);
 $("btn-bookmark").addEventListener("click",function(){
  if(!cur)return;var d=D();
  if(d.bookmarks[cur.id])delete d.bookmarks[cur.id];else d.bookmarks[cur.id]=1;
@@ -2285,8 +2347,9 @@ $("btn-display").addEventListener("click",function(){
  var p=$("display-panel");var open=p.classList.toggle("show");
  $("btn-display").classList.toggle("on",open);
  $("btn-display").setAttribute("aria-expanded",open?"true":"false");
+ requestAnimationFrame(updateToolsPin);
 });
-$("btn-toc").addEventListener("click",function(){var b=$("toc-box");b.style.display=b.style.display==="none"?"block":"none";});
+$("btn-toc").addEventListener("click",function(){var b=$("toc-box");b.style.display=b.style.display==="none"?"block":"none";requestAnimationFrame(updateToolsPin);});
 function renderToc(){
  var same=PASSAGES.filter(function(x){return x.book===cur.book;});
  if(same.length<2)same=same.concat(PASSAGES.filter(function(x){return x.book!==cur.book&&x.stage===cur.stage;})).slice(0,8);
